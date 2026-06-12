@@ -13,6 +13,9 @@ cartão diretamente no chat.
 
 - `/start` — menu inicial com botões inline.
 - `/cards` — lista os cartões disponíveis com preço e estoque.
+- **Gate de grupo de clientes** (opcional): se `REQUIRED_GROUP_CHAT` estiver configurado,
+  o usuário precisa entrar no grupo/canal antes de usar o bot — o bot mostra um botão
+  para entrar e um **Já entrei ✅** que reverifica a participação.
 - Fluxo de compra: ver detalhe → **Comprar** → instruções de pagamento →
   **Já paguei** → entrega imediata do código do cartão.
 - Reserva de código atômica: o código só sai do estoque quando o pagamento é
@@ -74,6 +77,8 @@ O estoque em tempo de execução é persistido em `data/state.json` e os pedidos
 | `ADMIN_IDS`         | IDs numéricos de admin, separados por vírgula.                   |
 | `PAYMENT_PROVIDER`  | `mock` (padrão). Provedores reais serão adicionados.            |
 | `CURRENCY`          | Moeda exibida (padrão `BRL`).                                    |
+| `REQUIRED_GROUP_CHAT` | Grupo/canal obrigatório: `@username` (público) ou id numérico (privado; bot precisa ser admin). Vazio = desativado. |
+| `REQUIRED_GROUP_URL`  | Link mostrado no botão "Entrar no grupo".                      |
 
 ## Roadmap
 

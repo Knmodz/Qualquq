@@ -13,7 +13,7 @@ from telegram.ext import (
     ContextTypes,
 )
 
-from bot import ui
+from bot import membership, ui
 from bot.config import Config
 from bot.money import format_cents
 from bot.payments import PaymentProvider
@@ -42,7 +42,25 @@ def _provider(context: ContextTypes.DEFAULT_TYPE) -> PaymentProvider:
     return context.application.bot_data["provider"]
 
 
+async def _ensure_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Gate access behind the customer group. Returns True if the user may proceed."""
+    config = _config(context)
+    user = update.effective_user
+    if user is None:
+        return False
+    if await membership.is_member(context.bot, config, user.id):
+        return True
+    await update.effective_message.reply_text(
+        membership.JOIN_PROMPT,
+        parse_mode=ParseMode.MARKDOWN,
+        reply_markup=membership.join_keyboard(config),
+    )
+    return False
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _ensure_member(update, context):
+        return
     await update.effective_message.reply_text(
         ui.WELCOME,
         parse_mode=ParseMode.MARKDOWN,
@@ -55,6 +73,8 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def cards_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _ensure_member(update, context):
+        return
     store = _store(context)
     await update.effective_message.reply_text(
         "Escolha um cartão:",
@@ -67,6 +87,21 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await query.answer()
     data = query.data or ""
     action, _, arg = data.partition(":")
+
+    if action == "checkjoin":
+        await _check_join(query, context)
+        return
+
+    # Every other interaction requires group membership.
+    config = _config(context)
+    user = query.from_user
+    if not await membership.is_member(context.bot, config, user.id):
+        await query.edit_message_text(
+            membership.JOIN_PROMPT,
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=membership.join_keyboard(config),
+        )
+        return
 
     if action == "menu":
         await query.edit_message_text(
@@ -179,6 +214,19 @@ async def _cancel(query, context, order_id: str) -> None:
     )
 
 
+async def _check_join(query, context) -> None:
+    config = _config(context)
+    if await membership.is_member(context.bot, config, query.from_user.id):
+        await query.edit_message_text(
+            ui.WELCOME, parse_mode=ParseMode.MARKDOWN, reply_markup=ui.main_menu_keyboard()
+        )
+    else:
+        await query.answer(
+            "Ainda não identificamos você no grupo. Entre e tente novamente.",
+            show_alert=True,
+        )
+
+
 def register(app: Application) -> None:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
@@ -186,6 +234,6 @@ def register(app: Application) -> None:
     app.add_handler(
         CallbackQueryHandler(
             on_callback,
-            pattern=r"^(menu|help|list|view|buy|paid|cancel)(:.*)?$",
+            pattern=r"^(checkjoin|menu|help|list|view|buy|paid|cancel)(:.*)?$",
         )
     )

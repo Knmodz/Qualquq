@@ -93,3 +93,37 @@ def test_state_persists_across_reload(tmp_path: Path):
 def test_provider_factory():
     assert isinstance(get_provider("mock"), MockPaymentProvider)
     assert get_provider("mock").is_paid("anything") is True
+
+
+def _config(**kw):
+    from bot.config import Config
+
+    defaults = dict(
+        bot_token="x",
+        admin_ids=frozenset(),
+        payment_provider="mock",
+        currency="BRL",
+        required_group_chat="",
+        required_group_url="",
+    )
+    defaults.update(kw)
+    return Config(**defaults)
+
+
+def test_membership_disabled_by_default():
+    cfg = _config()
+    assert cfg.membership_required is False
+
+
+def test_required_group_chat_id_parsing():
+    assert _config(required_group_chat="@loja").required_group_chat_id == "@loja"
+    assert _config(required_group_chat="-1001234567890").required_group_chat_id == -1001234567890
+    assert _config(required_group_chat="@loja").membership_required is True
+
+
+def test_is_member_skips_when_gating_off():
+    import asyncio
+
+    from bot.membership import is_member
+
+    assert asyncio.run(is_member(bot=None, config=_config(), user_id=1)) is True

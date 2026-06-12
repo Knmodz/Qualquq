@@ -20,11 +20,27 @@ class Config:
     admin_ids: frozenset[int]
     payment_provider: str
     currency: str
+    # Customer group/channel the user must join before using the bot.
+    # Accepts "@username" (public) or a numeric chat id (private; bot must be admin).
+    required_group_chat: str
+    required_group_url: str
     catalog_path: Path = field(default=DATA_DIR / "catalog.json")
     orders_path: Path = field(default=DATA_DIR / "orders.json")
 
     def is_admin(self, user_id: int) -> bool:
         return user_id in self.admin_ids
+
+    @property
+    def membership_required(self) -> bool:
+        return bool(self.required_group_chat)
+
+    @property
+    def required_group_chat_id(self) -> str | int:
+        """Chat identifier accepted by Bot.get_chat_member."""
+        chat = self.required_group_chat
+        if chat.lstrip("-").isdigit():
+            return int(chat)
+        return chat
 
 
 def _parse_admin_ids(raw: str) -> frozenset[int]:
@@ -51,4 +67,6 @@ def load_config() -> Config:
         admin_ids=_parse_admin_ids(os.environ.get("ADMIN_IDS", "")),
         payment_provider=os.environ.get("PAYMENT_PROVIDER", "mock").strip().lower(),
         currency=os.environ.get("CURRENCY", "BRL").strip().upper(),
+        required_group_chat=os.environ.get("REQUIRED_GROUP_CHAT", "").strip(),
+        required_group_url=os.environ.get("REQUIRED_GROUP_URL", "").strip(),
     )
