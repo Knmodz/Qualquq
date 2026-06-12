@@ -1,0 +1,12 @@
+[project]
+name = "telegram-prepaid-bot"
+version = "0.1.0"
+description = "Telegram bot for selling prepaid cards issued by an authorized institution"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
