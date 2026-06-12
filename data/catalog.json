@@ -1,0 +1,33 @@
+{
+  "products": [
+    {
+      "id": "presente-50",
+      "name": "Cartão Pré-pago Presente R$50",
+      "description": "Cartão pré-pago virtual no valor de R$50, emitido por instituição autorizada. Uso em compras online e presenciais.",
+      "price_cents": 5500,
+      "face_value_cents": 5000,
+      "stock": [
+        "DEMO-CARD-0050-AAAA-1111",
+        "DEMO-CARD-0050-BBBB-2222"
+      ]
+    },
+    {
+      "id": "presente-100",
+      "name": "Cartão Pré-pago Presente R$100",
+      "description": "Cartão pré-pago virtual no valor de R$100, emitido por instituição autorizada. Uso em compras online e presenciais.",
+      "price_cents": 10800,
+      "face_value_cents": 10000,
+      "stock": [
+        "DEMO-CARD-0100-CCCC-3333"
+      ]
+    },
+    {
+      "id": "presente-200",
+      "name": "Cartão Pré-pago Presente R$200",
+      "description": "Cartão pré-pago virtual no valor de R$200, emitido por instituição autorizada. Uso em compras online e presenciais.",
+      "price_cents": 21000,
+      "face_value_cents": 20000,
+      "stock": []
+    }
+  ]
+}
