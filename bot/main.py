@@ -35,7 +35,7 @@ async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 def build_application() -> Application:
     config = load_config()
-    store = Store(config.catalog_path, config.orders_path)
+    store = Store(config.catalog_path, config.orders_path, config.wallets_path)
     provider = get_provider(config.payment_provider)
 
     app = Application.builder().token(config.bot_token).post_init(_post_init).build()

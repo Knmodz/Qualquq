@@ -84,7 +84,30 @@ async def addstock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     )
 
 
+async def addbalance_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _guard(update, context):
+        return
+    store = _store(context)
+    config = _config(context)
+    args = context.args or []
+    if len(args) != 2:
+        await update.effective_message.reply_text("Uso: /addbalance <user_id> <valor_em_reais>")
+        return
+    try:
+        user_id = int(args[0])
+        cents = round(float(args[1].replace(",", ".")) * 100)
+    except ValueError:
+        await update.effective_message.reply_text("Valores inválidos. Ex.: /addbalance 123456 50")
+        return
+    wallet = store.add_balance(user_id, cents)
+    await update.effective_message.reply_text(
+        f"Saldo de `{user_id}`: {format_cents(wallet.balance_cents, config.currency)}.",
+        parse_mode=ParseMode.MARKDOWN,
+    )
+
+
 def register(app: Application) -> None:
     app.add_handler(CommandHandler("orders", orders_cmd))
     app.add_handler(CommandHandler("stock", stock_cmd))
     app.add_handler(CommandHandler("addstock", addstock_cmd))
+    app.add_handler(CommandHandler("addbalance", addbalance_cmd))

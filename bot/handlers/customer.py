@@ -1,4 +1,4 @@
-"""Customer-facing handlers: browsing the catalog and buying a card."""
+"""Customer-facing handlers: storefront panel, wallet and buying a card."""
 
 from __future__ import annotations
 
@@ -17,16 +17,26 @@ from bot import membership, ui
 from bot.config import Config
 from bot.money import format_cents
 from bot.payments import PaymentProvider
-from bot.storage import OutOfStockError, Store
+from bot.storage import InsufficientBalanceError, OutOfStockError, Store
 
 logger = logging.getLogger(__name__)
 
 HELP_TEXT = (
     "*Como funciona*\n\n"
-    "1. Toque em *Ver cartões* e escolha o valor.\n"
-    "2. Toque em *Comprar* para gerar o pagamento.\n"
-    "3. Após pagar, toque em *Já paguei* para receber o código do cartão.\n\n"
-    "Comandos: /start /cards /help"
+    "1. Toque em *Adicionar Saldo* e escolha o valor.\n"
+    "2. Toque em *Comprar*, escolha o cartão e confirme com seu saldo.\n"
+    "3. Você recebe o código do cartão na hora.\n\n"
+    "Comandos: /start /help"
+)
+
+TROCAS_TEXT = (
+    "🔁 *Trocas*\n\n"
+    "Use seus pontos para trocar por benefícios. Em breve novas opções por aqui."
+)
+
+TOOLS_TEXT = (
+    "🛠️ *Ferramentas GRÁTIS*\n\n"
+    "Conteúdos e utilidades para clientes. Em breve novidades."
 )
 
 
@@ -40,6 +50,22 @@ def _config(context: ContextTypes.DEFAULT_TYPE) -> Config:
 
 def _provider(context: ContextTypes.DEFAULT_TYPE) -> PaymentProvider:
     return context.application.bot_data["provider"]
+
+
+def _display_name(user) -> str:
+    return user.username and f"@{user.username}" or user.full_name
+
+
+async def _edit(query, text: str, markup) -> None:
+    """Edit the current message, handling both text and photo (caption) panels."""
+    if query.message and query.message.photo:
+        await query.edit_message_caption(
+            caption=text, parse_mode=ParseMode.MARKDOWN, reply_markup=markup
+        )
+    else:
+        await query.edit_message_text(
+            text, parse_mode=ParseMode.MARKDOWN, reply_markup=markup
+        )
 
 
 async def _ensure_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -58,28 +84,34 @@ async def _ensure_member(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     return False
 
 
+async def _send_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    config = _config(context)
+    store = _store(context)
+    user = update.effective_user
+    wallet = store.get_wallet(user.id)
+    text = ui.panel_text(config, _display_name(user), wallet)
+    keyboard = ui.panel_keyboard(config)
+    if config.banner_url:
+        await update.effective_message.reply_photo(
+            photo=config.banner_url,
+            caption=text,
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=keyboard,
+        )
+    else:
+        await update.effective_message.reply_text(
+            text, parse_mode=ParseMode.MARKDOWN, reply_markup=keyboard
+        )
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not await _ensure_member(update, context):
         return
-    await update.effective_message.reply_text(
-        ui.WELCOME,
-        parse_mode=ParseMode.MARKDOWN,
-        reply_markup=ui.main_menu_keyboard(),
-    )
+    await _send_panel(update, context)
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.effective_message.reply_text(HELP_TEXT, parse_mode=ParseMode.MARKDOWN)
-
-
-async def cards_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    if not await _ensure_member(update, context):
-        return
-    store = _store(context)
-    await update.effective_message.reply_text(
-        "Escolha um cartão:",
-        reply_markup=ui.catalog_keyboard(store.list_products(), store),
-    )
 
 
 async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -94,39 +126,61 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     # Every other interaction requires group membership.
     config = _config(context)
-    user = query.from_user
-    if not await membership.is_member(context.bot, config, user.id):
-        await query.edit_message_text(
-            membership.JOIN_PROMPT,
-            parse_mode=ParseMode.MARKDOWN,
-            reply_markup=membership.join_keyboard(config),
-        )
+    if not await membership.is_member(context.bot, config, query.from_user.id):
+        await _edit(query, membership.JOIN_PROMPT, membership.join_keyboard(config))
         return
 
     if action == "menu":
-        await query.edit_message_text(
-            ui.WELCOME, parse_mode=ParseMode.MARKDOWN, reply_markup=ui.main_menu_keyboard()
-        )
-    elif action == "help":
-        await query.edit_message_text(
-            HELP_TEXT, parse_mode=ParseMode.MARKDOWN, reply_markup=ui.main_menu_keyboard()
-        )
+        await _panel(query, context)
     elif action == "list":
         store = _store(context)
-        await query.edit_message_text(
-            "Escolha um cartão:",
-            reply_markup=ui.catalog_keyboard(store.list_products(), store),
+        await _edit(
+            query,
+            "🛍️ *Escolha um cartão:*",
+            ui.catalog_keyboard(store.list_products(), store),
         )
     elif action == "view":
         await _show_product(query, context, arg)
     elif action == "buy":
-        await _start_purchase(query, context, arg)
-    elif action == "paid":
-        await _confirm_payment(query, context, arg)
-    elif action == "cancel":
-        await _cancel(query, context, arg)
+        await _buy(query, context, arg)
+    elif action == "account":
+        await _account(query, context)
+    elif action == "addbalance":
+        await _edit(
+            query,
+            "💰 *Adicionar Saldo*\n\nEscolha um valor para adicionar à sua carteira:",
+            ui.topup_keyboard(config.currency),
+        )
+    elif action == "topup":
+        await _topup(query, context, arg)
+    elif action == "trocas":
+        await _edit(query, TROCAS_TEXT, ui.back_to_panel_keyboard())
+    elif action == "tools":
+        await _edit(query, TOOLS_TEXT, ui.back_to_panel_keyboard())
     else:
         logger.warning("Callback desconhecido: %s", data)
+
+
+async def _panel(query, context) -> None:
+    config = _config(context)
+    store = _store(context)
+    wallet = store.get_wallet(query.from_user.id)
+    await _edit(
+        query,
+        ui.panel_text(config, _display_name(query.from_user), wallet),
+        ui.panel_keyboard(config),
+    )
+
+
+async def _account(query, context) -> None:
+    config = _config(context)
+    store = _store(context)
+    wallet = store.get_wallet(query.from_user.id)
+    await _edit(
+        query,
+        ui.account_text(config, _display_name(query.from_user), wallet),
+        ui.back_to_panel_keyboard(),
+    )
 
 
 async def _show_product(query, context, product_id: str) -> None:
@@ -134,92 +188,89 @@ async def _show_product(query, context, product_id: str) -> None:
     config = _config(context)
     product = store.get_product(product_id)
     if product is None:
-        await query.edit_message_text("Cartão não encontrado.")
+        await _edit(query, "Cartão não encontrado.", ui.back_to_panel_keyboard())
         return
+    wallet = store.get_wallet(query.from_user.id)
     stock = store.stock_count(product_id)
-    await query.edit_message_text(
-        ui.product_detail_text(product, config.currency, stock),
-        parse_mode=ParseMode.MARKDOWN,
-        reply_markup=ui.product_detail_keyboard(product, stock > 0),
+    await _edit(
+        query,
+        ui.product_detail_text(product, config.currency, stock, wallet.balance_cents),
+        ui.product_detail_keyboard(product, stock > 0),
     )
 
 
-async def _start_purchase(query, context, product_id: str) -> None:
+async def _buy(query, context, product_id: str) -> None:
     store = _store(context)
     config = _config(context)
-    provider = _provider(context)
+    user = query.from_user
     product = store.get_product(product_id)
     if product is None or store.stock_count(product_id) == 0:
-        await query.edit_message_text("Desculpe, esse cartão está esgotado.")
-        return
-
-    user = query.from_user
-    order = store.create_order(user.id, user.username or user.full_name, product)
-    charge = provider.create_charge(order.id, product.price_cents)
-
-    text = (
-        f"🧾 *Pedido `{order.id}`*\n"
-        f"{product.name}\n"
-        f"Total: *{format_cents(product.price_cents, config.currency)}*\n\n"
-        f"{charge.payload}"
-    )
-    await query.edit_message_text(
-        text, parse_mode=ParseMode.MARKDOWN, reply_markup=ui.payment_keyboard(order.id)
-    )
-
-
-async def _confirm_payment(query, context, order_id: str) -> None:
-    store = _store(context)
-    provider = _provider(context)
-    order = store.get_order(order_id)
-    if order is None:
-        await query.edit_message_text("Pedido não encontrado.")
-        return
-    if order.status in ("delivered", "paid"):
-        await query.edit_message_text(
-            f"✅ Pedido `{order.id}` já entregue.\n\nCódigo do cartão:\n`{order.card_code}`",
-            parse_mode=ParseMode.MARKDOWN,
-        )
-        return
-
-    if not provider.is_paid(f"mock-{order_id}"):
-        await query.answer("Pagamento ainda não identificado.", show_alert=True)
+        await _edit(query, "Desculpe, esse cartão está esgotado.", ui.back_to_panel_keyboard())
         return
 
     try:
-        order = store.mark_paid_and_fulfill(order_id)
-    except OutOfStockError:
-        store.cancel_order(order_id)
-        await query.edit_message_text(
-            "😔 O estoque acabou antes da confirmação. O pedido foi cancelado e nenhum "
-            "valor será cobrado. Entre em contato para reembolso, se aplicável."
+        order = store.purchase_with_balance(user.id, _display_name(user), product)
+    except InsufficientBalanceError:
+        wallet = store.get_wallet(user.id)
+        await _edit(
+            query,
+            "❌ *Saldo insuficiente.*\n\n"
+            f"Preço: {format_cents(product.price_cents, config.currency)}\n"
+            f"Seu saldo: {format_cents(wallet.balance_cents, config.currency)}\n\n"
+            "Adicione saldo para concluir a compra:",
+            ui.topup_keyboard(config.currency),
         )
         return
+    except OutOfStockError:
+        await _edit(query, "Desculpe, esse cartão acabou de esgotar.", ui.back_to_panel_keyboard())
+        return
 
-    await query.edit_message_text(
-        "🎉 *Pagamento confirmado!*\n\n"
+    wallet = store.get_wallet(user.id)
+    await _edit(
+        query,
+        "🎉 *Compra concluída!*\n\n"
         f"Pedido `{order.id}`\n"
         f"{order.product_name}\n\n"
         f"💳 Código do seu cartão:\n`{order.card_code}`\n\n"
+        f"🏦 Saldo restante: {format_cents(wallet.balance_cents, config.currency)}\n"
+        f"🎟️ Pontos: {wallet.points}\n\n"
         "_Guarde este código com segurança._",
-        parse_mode=ParseMode.MARKDOWN,
+        ui.back_to_panel_keyboard(),
     )
 
 
-async def _cancel(query, context, order_id: str) -> None:
+async def _topup(query, context, raw_cents: str) -> None:
     store = _store(context)
-    store.cancel_order(order_id)
-    await query.edit_message_text(
-        "Pedido cancelado.", reply_markup=ui.main_menu_keyboard()
+    config = _config(context)
+    provider = _provider(context)
+    user = query.from_user
+    try:
+        cents = int(raw_cents)
+    except ValueError:
+        await query.answer("Valor inválido.", show_alert=True)
+        return
+
+    charge = provider.create_charge(f"topup-{user.id}-{cents}", cents)
+    # Mock provider approves instantly. A real Pix provider would wait for a webhook.
+    if not provider.is_paid(charge.charge_id):
+        await query.answer("Pagamento ainda não identificado.", show_alert=True)
+        return
+
+    wallet = store.add_balance(user.id, cents)
+    await _edit(
+        query,
+        "✅ *Saldo adicionado!*\n\n"
+        f"+ {format_cents(cents, config.currency)}\n"
+        f"🏦 Novo saldo: *{format_cents(wallet.balance_cents, config.currency)}*\n\n"
+        "_(Pagamento simulado nesta fase; o Pix real entra na próxima etapa.)_",
+        ui.back_to_panel_keyboard(),
     )
 
 
 async def _check_join(query, context) -> None:
     config = _config(context)
     if await membership.is_member(context.bot, config, query.from_user.id):
-        await query.edit_message_text(
-            ui.WELCOME, parse_mode=ParseMode.MARKDOWN, reply_markup=ui.main_menu_keyboard()
-        )
+        await _panel(query, context)
     else:
         await query.answer(
             "Ainda não identificamos você no grupo. Entre e tente novamente.",
@@ -230,10 +281,11 @@ async def _check_join(query, context) -> None:
 def register(app: Application) -> None:
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
-    app.add_handler(CommandHandler("cards", cards_cmd))
     app.add_handler(
         CallbackQueryHandler(
             on_callback,
-            pattern=r"^(checkjoin|menu|help|list|view|buy|paid|cancel)(:.*)?$",
+            pattern=(
+                r"^(checkjoin|menu|list|view|buy|account|addbalance|topup|trocas|tools)(:.*)?$"
+            ),
         )
     )

@@ -95,6 +95,38 @@ def test_provider_factory():
     assert get_provider("mock").is_paid("anything") is True
 
 
+def test_wallet_topup_and_purchase(tmp_path):
+    from bot.storage import InsufficientBalanceError
+
+    store = _make_store(tmp_path)
+    product = store.get_product("c50")  # R$55,00, 1 em estoque
+
+    # Sem saldo => não compra.
+    try:
+        store.purchase_with_balance(1, "alice", product)
+    except InsufficientBalanceError:
+        pass
+    else:
+        raise AssertionError("esperava InsufficientBalanceError")
+
+    store.add_balance(1, 6000)  # R$60,00
+    order = store.purchase_with_balance(1, "alice", product)
+    assert order.status == "delivered"
+    assert order.card_code == "CODE-A"
+
+    wallet = store.get_wallet(1)
+    assert wallet.balance_cents == 6000 - 5500
+    assert wallet.points == 5500 // 1000  # 1 ponto por R$10
+    assert store.stock_count("c50") == 0
+
+
+def test_wallet_persists_across_reload(tmp_path):
+    store = _make_store(tmp_path)
+    store.add_balance(99, 12345)
+    reloaded = Store(tmp_path / "catalog.json", tmp_path / "orders.json", tmp_path / "wallets.json")
+    assert reloaded.get_wallet(99).balance_cents == 12345
+
+
 def _config(**kw):
     from bot.config import Config
 
@@ -105,6 +137,11 @@ def _config(**kw):
         currency="BRL",
         required_group_chat="",
         required_group_url="",
+        store_name="URSO STORE",
+        support_handle="",
+        owner_handle="",
+        promo_text="",
+        banner_url="",
     )
     defaults.update(kw)
     return Config(**defaults)

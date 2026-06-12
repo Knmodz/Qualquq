@@ -11,19 +11,24 @@ cartão diretamente no chat.
 
 ## Funcionalidades
 
-- `/start` — menu inicial com botões inline.
-- `/cards` — lista os cartões disponíveis com preço e estoque.
+- **Painel inicial** (estilo loja): mostra a Carteira do cliente (ID, Saldo, Pontos,
+  Cargo), Suporte, Promoções e banner opcional, com a grade de botões: **Comprar**,
+  **Minha Conta**, **Adicionar Saldo**, **Trocas**, **Dono**, **Ferramentas GRÁTIS**.
+- **Carteira / saldo**: o cliente adiciona saldo e compra debitando do saldo; ganha
+  pontos a cada compra (1 ponto por R$10).
 - **Gate de grupo de clientes** (opcional): se `REQUIRED_GROUP_CHAT` estiver configurado,
-  o usuário precisa entrar no grupo/canal antes de usar o bot — o bot mostra um botão
-  para entrar e um **Já entrei ✅** que reverifica a participação.
-- Fluxo de compra: ver detalhe → **Comprar** → instruções de pagamento →
-  **Já paguei** → entrega imediata do código do cartão.
-- Reserva de código atômica: o código só sai do estoque quando o pagamento é
-  confirmado, evitando venda duplicada.
+  o usuário precisa entrar no grupo/canal antes de usar o bot — botão para entrar e
+  **Já entrei ✅** que reverifica a participação.
+- **Compra**: escolher cartão → **Comprar com saldo** → entrega imediata do código.
+  Reserva de código atômica (só sai do estoque ao debitar o saldo).
 - Comandos de admin (restritos por `ADMIN_IDS`):
   - `/orders` — últimos pedidos.
   - `/stock` — estoque por produto.
   - `/addstock <product_id> <codigo1> [codigo2 ...]` — adicionar códigos ao estoque.
+  - `/addbalance <user_id> <valor_em_reais>` — creditar saldo manualmente.
+
+> O bot vende exclusivamente cartões pré-pagos/gift cards legítimos. Não inclui venda
+> de cartões de crédito ou dados de cartão de terceiros.
 
 ## Arquitetura
 
@@ -79,6 +84,11 @@ O estoque em tempo de execução é persistido em `data/state.json` e os pedidos
 | `CURRENCY`          | Moeda exibida (padrão `BRL`).                                    |
 | `REQUIRED_GROUP_CHAT` | Grupo/canal obrigatório: `@username` (público) ou id numérico (privado; bot precisa ser admin). Vazio = desativado. |
 | `REQUIRED_GROUP_URL`  | Link mostrado no botão "Entrar no grupo".                      |
+| `STORE_NAME`        | Nome exibido no topo do painel.                                  |
+| `SUPPORT_HANDLE`    | @ do suporte (linha + botão).                                   |
+| `OWNER_HANDLE`      | @ do dono (botão).                                              |
+| `PROMO_TEXT`        | Texto de promoção no painel.                                    |
+| `BANNER_URL`        | URL pública de imagem para o banner do painel (opcional).       |
 
 ## Roadmap
 

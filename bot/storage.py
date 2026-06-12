@@ -58,18 +58,44 @@ class OutOfStockError(RuntimeError):
     pass
 
 
+class InsufficientBalanceError(RuntimeError):
+    pass
+
+
+@dataclass
+class Wallet:
+    user_id: int
+    balance_cents: int = 0
+    points: int = 0
+    role: str = "Usuário"
+
+    def to_dict(self) -> dict:
+        return {
+            "user_id": self.user_id,
+            "balance_cents": self.balance_cents,
+            "points": self.points,
+            "role": self.role,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Wallet:
+        return cls(**data)
+
+
 class Store:
     """Thread-safe store. python-telegram-bot runs handlers in one event loop,
     but background jobs may touch the store too, so we guard with a lock."""
 
-    def __init__(self, catalog_path: Path, orders_path: Path):
+    def __init__(self, catalog_path: Path, orders_path: Path, wallets_path: Path | None = None):
         self._catalog_path = catalog_path
         self._orders_path = orders_path
+        self._wallets_path = wallets_path or (catalog_path.parent / "wallets.json")
         self._state_path = catalog_path.parent / "state.json"
         self._lock = threading.RLock()
         self._products: dict[str, Product] = {}
         self._stock: dict[str, list[str]] = {}
         self._orders: dict[str, Order] = {}
+        self._wallets: dict[int, Wallet] = {}
         self._load()
 
     # ---- loading / persistence -------------------------------------------------
@@ -98,6 +124,12 @@ class Store:
                 order = Order.from_dict(o)
                 self._orders[order.id] = order
 
+        if self._wallets_path.exists():
+            data = json.loads(self._wallets_path.read_text(encoding="utf-8"))
+            for w in data.get("wallets", []):
+                wallet = Wallet.from_dict(w)
+                self._wallets[wallet.user_id] = wallet
+
     def _persist_stock(self) -> None:
         self._state_path.write_text(
             json.dumps({"stock": self._stock}, ensure_ascii=False, indent=2),
@@ -109,6 +141,29 @@ class Store:
         self._orders_path.write_text(
             json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
         )
+
+    def _persist_wallets(self) -> None:
+        data = {"wallets": [w.to_dict() for w in self._wallets.values()]}
+        self._wallets_path.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    # ---- wallets ---------------------------------------------------------------
+    def get_wallet(self, user_id: int) -> Wallet:
+        with self._lock:
+            wallet = self._wallets.get(user_id)
+            if wallet is None:
+                wallet = Wallet(user_id=user_id)
+                self._wallets[user_id] = wallet
+                self._persist_wallets()
+            return wallet
+
+    def add_balance(self, user_id: int, cents: int) -> Wallet:
+        with self._lock:
+            wallet = self.get_wallet(user_id)
+            wallet.balance_cents += cents
+            self._persist_wallets()
+            return wallet
 
     # ---- products --------------------------------------------------------------
     def list_products(self) -> list[Product]:
@@ -169,6 +224,33 @@ class Store:
             order.status = "delivered"
             self._persist_stock()
             self._persist_orders()
+            return order
+
+    def purchase_with_balance(self, user_id: int, username: str, product: Product) -> Order:
+        """Atomically debit the wallet, reserve a card code and award points."""
+        with self._lock:
+            wallet = self.get_wallet(user_id)
+            if wallet.balance_cents < product.price_cents:
+                raise InsufficientBalanceError(product.id)
+            codes = self._stock.get(product.id, [])
+            if not codes:
+                raise OutOfStockError(product.id)
+            wallet.balance_cents -= product.price_cents
+            wallet.points += product.price_cents // 1000  # 1 ponto a cada R$10
+            order = Order(
+                id=uuid.uuid4().hex[:10],
+                user_id=user_id,
+                username=username,
+                product_id=product.id,
+                product_name=product.name,
+                price_cents=product.price_cents,
+                status="delivered",
+                card_code=codes.pop(0),
+            )
+            self._orders[order.id] = order
+            self._persist_stock()
+            self._persist_orders()
+            self._persist_wallets()
             return order
 
     def cancel_order(self, order_id: str) -> Order:

@@ -24,8 +24,15 @@ class Config:
     # Accepts "@username" (public) or a numeric chat id (private; bot must be admin).
     required_group_chat: str
     required_group_url: str
+    # Storefront cosmetics (panel in the style of the reference UI).
+    store_name: str
+    support_handle: str
+    owner_handle: str
+    promo_text: str
+    banner_url: str
     catalog_path: Path = field(default=DATA_DIR / "catalog.json")
     orders_path: Path = field(default=DATA_DIR / "orders.json")
+    wallets_path: Path = field(default=DATA_DIR / "wallets.json")
 
     def is_admin(self, user_id: int) -> bool:
         return user_id in self.admin_ids
@@ -69,4 +76,9 @@ def load_config() -> Config:
         currency=os.environ.get("CURRENCY", "BRL").strip().upper(),
         required_group_chat=os.environ.get("REQUIRED_GROUP_CHAT", "").strip(),
         required_group_url=os.environ.get("REQUIRED_GROUP_URL", "").strip(),
+        store_name=os.environ.get("STORE_NAME", "URSO STORE").strip(),
+        support_handle=os.environ.get("SUPPORT_HANDLE", "").strip(),
+        owner_handle=os.environ.get("OWNER_HANDLE", "").strip(),
+        promo_text=os.environ.get("PROMO_TEXT", "").strip(),
+        banner_url=os.environ.get("BANNER_URL", "").strip(),
     )

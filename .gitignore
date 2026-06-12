@@ -12,9 +12,10 @@ venv/
 *.env
 !.env.example
 
-# Local runtime data (orders, stock state)
+# Local runtime data (orders, stock state, wallets)
 data/orders.json
 data/state.json
+data/wallets.json
 
 # OS
 .DS_Store
