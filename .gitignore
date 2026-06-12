@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Env / secrets
+.env
+*.env
+!.env.example
+
+# Local runtime data (orders, stock state)
+data/orders.json
+data/state.json
+
+# OS
+.DS_Store
