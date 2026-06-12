@@ -8,10 +8,7 @@ from bot.config import Config
 from bot.money import format_cents
 from bot.storage import Product, Store, Wallet
 
-DISCLAIMER = (
-    "_Cartões emitidos por instituição autorizada. Entrega do código é digital e "
-    "imediata após a confirmação do pagamento._"
-)
+DISCLAIMER = "_Entrega digital e imediata após a confirmação._"
 
 # Preset top-up amounts (in cents) shown on "Adicionar Saldo".
 TOPUP_OPTIONS = [5000, 10000, 20000, 50000]
@@ -19,45 +16,42 @@ TOPUP_OPTIONS = [5000, 10000, 20000, 50000]
 
 def panel_text(config: Config, user_name: str, wallet: Wallet) -> str:
     """Main storefront panel in the style of the reference UI."""
-    lines = [f"🛒 *{config.store_name}* 🔥", ""]
+    saldo = format_cents(wallet.balance_cents, config.currency)
+    lines = [f"🐻 *{config.store_name}*"]
     if config.support_handle:
-        lines.append(f"🆘 SUPORTE: {config.support_handle}")
-        lines.append("")
+        lines.append(f"🆘 Suporte: {config.support_handle}")
     lines += [
-        "🏦 *Carteira:*",
-        f"├ 🆔 ID: `{wallet.user_id}`",
-        f"├ 💰 Saldo: *{format_cents(wallet.balance_cents, config.currency)}*",
-        f"├ 🎟️ Pontos: {wallet.points}",
-        f"└ 🏷️ Cargo: {wallet.role}",
+        "",
+        "🏦 *Carteira*",
+        f"┣ 🆔 `{wallet.user_id}`",
+        f"┣ 💰 Saldo: *{saldo}*",
+        f"┣ 🎟 Pontos: {wallet.points}",
+        f"┗ 🏷 Cargo: {wallet.role}",
     ]
     if config.promo_text:
-        lines += ["", f"🟢 Promoções: {config.promo_text}"]
+        lines += ["", f"🟢 *Promoções:* {config.promo_text}"]
     return "\n".join(lines)
 
 
 def panel_keyboard(config: Config) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton("🛍️ Comprar", callback_data="list")],
+        [InlineKeyboardButton("🛒 Comprar", callback_data="list")],
         [
             InlineKeyboardButton("👤 Minha Conta", callback_data="account"),
             InlineKeyboardButton("💰 Adicionar Saldo", callback_data="addbalance"),
         ],
-        [
-            InlineKeyboardButton("🔁 Trocas", callback_data="trocas"),
-            InlineKeyboardButton("🛠️ Ferramentas GRÁTIS", callback_data="tools"),
-        ],
     ]
-    owner_row = []
+    trocas_row = [InlineKeyboardButton("🔁 Trocas", callback_data="trocas")]
     if config.owner_handle:
-        owner_row.append(
+        trocas_row.append(
             InlineKeyboardButton("👑 Dono", url=_handle_to_url(config.owner_handle))
         )
-    if config.support_handle:
-        owner_row.append(
+    elif config.support_handle:
+        trocas_row.append(
             InlineKeyboardButton("🆘 Suporte", url=_handle_to_url(config.support_handle))
         )
-    if owner_row:
-        rows.append(owner_row)
+    rows.append(trocas_row)
+    rows.append([InlineKeyboardButton("🛠 Ferramentas GRÁTIS", callback_data="tools")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -86,13 +80,11 @@ def catalog_keyboard(products: list[Product], store: Store) -> InlineKeyboardMar
 
 
 def product_detail_text(product: Product, currency: str, stock: int, balance_cents: int) -> str:
-    status = f"✅ Em estoque ({stock})" if stock > 0 else "❌ Esgotado"
+    status = "✅ Disponível" if stock > 0 else "❌ Esgotado"
     return (
-        f"*{product.name}*\n\n"
-        f"{product.description}\n\n"
-        f"💳 Valor de face: {format_cents(product.face_value_cents, currency)}\n"
+        f"*{product.name}*\n"
         f"💰 Preço: *{format_cents(product.price_cents, currency)}*\n"
-        f"🏦 Seu saldo: {format_cents(balance_cents, currency)}\n"
+        f"🏦 Saldo: {format_cents(balance_cents, currency)}\n"
         f"📦 {status}\n\n"
         f"{DISCLAIMER}"
     )
@@ -111,11 +103,11 @@ def product_detail_keyboard(product: Product, in_stock: bool) -> InlineKeyboardM
 def account_text(config: Config, user_name: str, wallet: Wallet) -> str:
     return (
         "👤 *Minha Conta*\n\n"
-        f"Nome: {user_name}\n"
-        f"🆔 ID: `{wallet.user_id}`\n"
+        f"👋 {user_name}\n"
+        f"🆔 `{wallet.user_id}`\n"
         f"💰 Saldo: *{format_cents(wallet.balance_cents, config.currency)}*\n"
-        f"🎟️ Pontos: {wallet.points}\n"
-        f"🏷️ Cargo: {wallet.role}"
+        f"🎟 Pontos: {wallet.points}\n"
+        f"🏷 Cargo: {wallet.role}"
     )
 
 

@@ -142,6 +142,7 @@ def _config(**kw):
         owner_handle="",
         promo_text="",
         banner_url="",
+        banner_path="",
     )
     defaults.update(kw)
     return Config(**defaults)

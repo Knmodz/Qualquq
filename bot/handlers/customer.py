@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from telegram import Update
 from telegram.constants import ParseMode
@@ -56,6 +57,18 @@ def _display_name(user) -> str:
     return user.username and f"@{user.username}" or user.full_name
 
 
+def _banner(config: Config):
+    """Return a banner source for reply_photo: a local file handle or a URL string."""
+    if config.banner_path:
+        path = Path(config.banner_path)
+        if path.is_file():
+            return path.open("rb")
+        logger.warning("BANNER_PATH não encontrado: %s", path)
+    if config.banner_url:
+        return config.banner_url
+    return None
+
+
 async def _edit(query, text: str, markup) -> None:
     """Edit the current message, handling both text and photo (caption) panels."""
     if query.message and query.message.photo:
@@ -91,9 +104,10 @@ async def _send_panel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     wallet = store.get_wallet(user.id)
     text = ui.panel_text(config, _display_name(user), wallet)
     keyboard = ui.panel_keyboard(config)
-    if config.banner_url:
+    banner = _banner(config)
+    if banner is not None:
         await update.effective_message.reply_photo(
-            photo=config.banner_url,
+            photo=banner,
             caption=text,
             parse_mode=ParseMode.MARKDOWN,
             reply_markup=keyboard,
@@ -136,7 +150,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         store = _store(context)
         await _edit(
             query,
-            "🛍️ *Escolha um cartão:*",
+            "🛒 *Escolha um cartão*",
             ui.catalog_keyboard(store.list_products(), store),
         )
     elif action == "view":
@@ -148,7 +162,7 @@ async def on_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     elif action == "addbalance":
         await _edit(
             query,
-            "💰 *Adicionar Saldo*\n\nEscolha um valor para adicionar à sua carteira:",
+            "💰 *Adicionar Saldo*\nEscolha um valor:",
             ui.topup_keyboard(config.currency),
         )
     elif action == "topup":
@@ -228,13 +242,11 @@ async def _buy(query, context, product_id: str) -> None:
     wallet = store.get_wallet(user.id)
     await _edit(
         query,
-        "🎉 *Compra concluída!*\n\n"
-        f"Pedido `{order.id}`\n"
-        f"{order.product_name}\n\n"
-        f"💳 Código do seu cartão:\n`{order.card_code}`\n\n"
-        f"🏦 Saldo restante: {format_cents(wallet.balance_cents, config.currency)}\n"
-        f"🎟️ Pontos: {wallet.points}\n\n"
-        "_Guarde este código com segurança._",
+        "✅ *Compra concluída!*\n\n"
+        f"🛒 {order.product_name}\n"
+        f"💳 Código:\n`{order.card_code}`\n\n"
+        f"🏦 Saldo: {format_cents(wallet.balance_cents, config.currency)} • 🎟 {wallet.points} pts\n"
+        "_Guarde o código com segurança._",
         ui.back_to_panel_keyboard(),
     )
 
@@ -262,7 +274,7 @@ async def _topup(query, context, raw_cents: str) -> None:
         "✅ *Saldo adicionado!*\n\n"
         f"+ {format_cents(cents, config.currency)}\n"
         f"🏦 Novo saldo: *{format_cents(wallet.balance_cents, config.currency)}*\n\n"
-        "_(Pagamento simulado nesta fase; o Pix real entra na próxima etapa.)_",
+        "_(Pagamento simulado; Pix real na próxima etapa.)_",
         ui.back_to_panel_keyboard(),
     )
 

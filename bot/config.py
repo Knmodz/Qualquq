@@ -30,6 +30,7 @@ class Config:
     owner_handle: str
     promo_text: str
     banner_url: str
+    banner_path: str
     catalog_path: Path = field(default=DATA_DIR / "catalog.json")
     orders_path: Path = field(default=DATA_DIR / "orders.json")
     wallets_path: Path = field(default=DATA_DIR / "wallets.json")
@@ -81,4 +82,5 @@ def load_config() -> Config:
         owner_handle=os.environ.get("OWNER_HANDLE", "").strip(),
         promo_text=os.environ.get("PROMO_TEXT", "").strip(),
         banner_url=os.environ.get("BANNER_URL", "").strip(),
+        banner_path=os.environ.get("BANNER_PATH", "").strip(),
     )
